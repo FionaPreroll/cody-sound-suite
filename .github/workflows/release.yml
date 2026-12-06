@@ -2,6 +2,7 @@ name: Plugin bundles and releases
 # The VST3 and CLAP bundles of the plugins, Cody Reverb, Cody Cut and Cody Kick, for Linux (x86_64),
 # Windows (x86_64) and macOS (one universal bundle for Intel and Apple silicon), each built, tested
 # and checked on its system: the CLAP bundles with clap-validator, the VST3 bundles with pluginval.
+# On macOS, clap-wrapper also wraps each CLAP bundle as an Audio Unit (AUv2), which auval checks.
 # Each plugin gets an archive of its own per system, e.g. cody-cut-windows-x86_64.zip, and all of
 # them one more together, e.g. cody-sound-suite-windows-x86_64.zip.
 #
@@ -112,6 +113,44 @@ jobs:
             codesign --force --deep --sign - "target/bundled/$name.vst3"
             codesign --force --deep --sign - "target/bundled/$name.clap"
           done
+      - name: Wrap the CLAP bundles as Audio Units (macOS)
+        # Each Audio Unit carries its CLAP bundle, signed above, and is signed ad hoc itself, see
+        # au/CMakeLists.txt.
+        if: runner.os == 'macOS'
+        run: make bundle-au AU_ARCHITECTURES="arm64;x86_64"
+      - name: Check the Audio Units (auval)
+        # Installed where hosts look for them, so the system registers them, for Apple silicon
+        # and, through Rosetta, for Intel. The codes come from the bundles' Info.plist.
+        if: runner.os == 'macOS'
+        run: |
+          components=/Library/Audio/Plug-Ins/Components
+          sudo mkdir -p "$components"
+          for plugin in $PLUGINS; do
+            name=${plugin#*:}
+            lipo "target/bundled/$name.component/Contents/MacOS/$name" -verify_arch arm64 x86_64
+            sudo rm -rf "$components/$name.component"
+            sudo cp -R "target/bundled/$name.component" "$components/"
+          done
+          # The registrar caches the Audio Units it knows of; it starts again by itself.
+          sudo killall -9 AudioComponentRegistrar || true
+          auval -a
+          archs=(arm64)
+          if arch -x86_64 /usr/bin/true 2> /dev/null; then
+            archs+=(x86_64)
+          else
+            echo "::notice::Rosetta is missing: auval checks the Audio Units for Apple silicon only."
+          fi
+          for plugin in $PLUGINS; do
+            name=${plugin#*:}
+            plist="$components/$name.component/Contents/Info.plist"
+            type=$(plutil -extract AudioComponents.0.type raw "$plist")
+            subtype=$(plutil -extract AudioComponents.0.subtype raw "$plist")
+            manufacturer=$(plutil -extract AudioComponents.0.manufacturer raw "$plist")
+            for a in "${archs[@]}"; do
+              echo "Checking $name ($type $subtype $manufacturer) for $a..."
+              arch "-$a" auval -strict -v "$type" "$subtype" "$manufacturer"
+            done
+          done
       - name: Install clap-validator
         run: cargo install --locked --git https://github.com/free-audio/clap-validator --tag "$CLAP_VALIDATOR_TAG" clap-validator
       - name: Check the CLAP bundles (clap-validator)
@@ -153,8 +192,8 @@ jobs:
           done
       - name: Pack the bundles
         # One archive per plugin, e.g. dist/cody-cut-windows-x86_64.zip with CodyCut.vst3,
-        # CodyCut.clap, the README, the changelog and the license, and one with all plugins,
-        # dist/cody-sound-suite-windows-x86_64.zip.
+        # CodyCut.clap, the README, the changelog and the license, on macOS also with the Audio
+        # Unit, CodyCut.component, and one with all plugins, dist/cody-sound-suite-windows-x86_64.zip.
         run: |
           rm -rf pluginval pluginval.zip dist
           mkdir dist
@@ -166,6 +205,9 @@ jobs:
             mkdir "dist/$archive"
             for name in "$@"; do
               cp -R "target/bundled/$name.vst3" "target/bundled/$name.clap" "dist/$archive/"
+              if [ "$RUNNER_OS" = macOS ]; then
+                cp -R "target/bundled/$name.component" "dist/$archive/"
+              fi
             done
             cp README.md CHANGELOG.md LICENSE "dist/$archive/"
             if [ "$RUNNER_OS" = Windows ]; then
@@ -264,7 +306,7 @@ jobs:
             done
             echo "| All plugins | \`cody-sound-suite-windows-x86_64.zip\` | \`cody-sound-suite-macos-universal.zip\` | \`cody-sound-suite-linux-x86_64.zip\` |"
             echo
-            echo "Each archive holds its plugins as VST3 and CLAP, e.g. \`CodyCut.vst3\` and \`CodyCut.clap\`, with the README, the changelog and the license. See [Installing]($GITHUB_SERVER_URL/$GH_REPO#installing) in the README for where they go."
+            echo "Each archive holds its plugins as VST3 and CLAP, e.g. \`CodyCut.vst3\` and \`CodyCut.clap\`, those for macOS also as Audio Units, e.g. \`CodyCut.component\`, with the README, the changelog and the license. See [Installing]($GITHUB_SERVER_URL/$GH_REPO#installing) in the README for where they go."
             echo
             echo "To check a download, compare its checksum, and verify with the [GitHub CLI](https://cli.github.com) that this repository's workflow built it:"
             echo

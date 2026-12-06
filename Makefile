@@ -5,6 +5,7 @@
 #   all           : Run tests and bundle the plugins (default target).
 #   build         : Build the Cargo workspace in debug mode.
 #   bundle        : Build the plugins in release mode and bundle them as VST3 and CLAP in target/bundled.
+#   bundle-au     : Wrap the CLAP bundles in target/bundled as Audio Units (macOS, needs CMake).
 #   lint          : Check formatting (cargo fmt), run the linter (cargo clippy), check the docs (cargo doc), that cody-dsp, cody-model and the plugins' cores stay free of plugin APIs, GUI and I/O, and that cody-glue and cody-gui know no plugin's core.
 #   lint_fix      : Automatically apply suggestions of the compiler and Clippy, and format the code.
 #   check         : Everything a change must pass: lint, coverage, deny and, if installed, zizmor.
@@ -25,6 +26,9 @@
 #       Writes CodyReverb.vst3, CodyReverb.clap, CodyCut.vst3, CodyCut.clap, CodyKick.vst3 and
 #       CodyKick.clap to target/bundled.
 #
+#   make bundle bundle-au
+#       On macOS, also writes CodyReverb.component, CodyCut.component and CodyKick.component.
+#
 #   make fuzz FUZZ_SECONDS=600
 #       Runs each fuzz target for ten minutes.
 #
@@ -35,7 +39,7 @@
 #       Prepares the release of version 0.1.0.
 #############################################
 
-.PHONY: all build bundle lint lint_fix check test coverage deny zizmor fuzz screenshots clean version
+.PHONY: all build bundle bundle-au lint lint_fix check test coverage deny zizmor fuzz screenshots clean version
 
 # The share of lines, and of functions, that the tests must cover, in percent, see the target
 # coverage.
@@ -46,8 +50,10 @@ COVERAGE_MIN ?= 100
 SHARED = cody-dsp|cody-model
 CORES = cody-dsp cody-model cody-reverb-core cody-cut-core cody-kick-core
 
-# The plugins of the suite, as cargo xtask bundles them, see bundler.toml.
+# The plugins of the suite, as cargo xtask bundles them, and the names of their bundles, see
+# bundler.toml.
 PLUGINS = cody-reverb cody-cut cody-kick
+BUNDLES = CodyReverb CodyCut CodyKick
 
 # The shared crates that translate between nice-plug and a plugin's model, and draw the parts of
 # the window that the plugins share: they may use nice-plug and egui but, of the workspace's
@@ -84,6 +90,24 @@ bundle:
 	@echo "Bundling the plugins (release mode)..."
 	@cargo xtask bundle $(addprefix -p ,$(PLUGINS)) --release $(ARGS)
 	@ls -l target/bundled
+
+# The architectures of the Audio Units, separated by ;, as CMake takes them: by default this Mac's.
+# CI builds "arm64;x86_64" around the universal CLAP bundles of bundle-universal.
+AU_ARCHITECTURES ?= $(shell uname -m)
+
+# Wrap each CLAP bundle in target/bundled, e.g. CodyReverb.clap, as an Audio Unit (AUv2),
+# CodyReverb.component, with clap-wrapper, see au/CMakeLists.txt, and sign it ad hoc, as Apple
+# silicon only loads signed code. macOS only; needs CMake and Xcode's command line tools, and the
+# CLAP bundles of bundle first.
+# * (This target is called by CI as well.)
+bundle-au:
+	@echo "Wrapping the CLAP bundles as Audio Units..."
+	@cmake -S au -B target/au -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=$(AU_ARCHITECTURES)"
+	@cmake --build target/au --parallel
+	@for name in $(BUNDLES); do \
+		codesign --force --deep --sign - "target/bundled/$$name.component" || exit 1; \
+	done
+	@ls -ld target/bundled/*.component
 
 # ------------------------------
 # Lint targets.

@@ -20,7 +20,7 @@ How the plugins of the suite are built inside: their crates, their threads, the 
 
 `cody-dsp`, `cody-model`, `cody-glue` and the cores can be tested without a host, to 100 % of their lines and functions. The plugin crates only translate between nice-plug and their core. Further plugins of the suite get a core and a plugin crate of their own and share `cody-dsp`, `cody-model`, `cody-glue` and `cody-gui`; a core depends, of the workspace's crates, only on the shared ones, never on another plugin's core.
 
-`fuzz/` is a workspace of its own with the fuzz targets, see [fuzz/README.md](../fuzz/README.md). `screenshots/` is one too: the plugins as standalone programs, with nice-plug's host for standalone plugins, so CI can take pictures of the window without a DAW, see [DEVELOPMENT.md](DEVELOPMENT.md#screenshots).
+`fuzz/` is a workspace of its own with the fuzz targets, see [fuzz/README.md](../fuzz/README.md). `screenshots/` is one too: the plugins as standalone programs, with nice-plug's host for standalone plugins, so CI can take pictures of the window without a DAW, see [DEVELOPMENT.md](DEVELOPMENT.md#screenshots). `au/` is no crate: a CMake project in which clap-wrapper wraps each CLAP bundle as an Audio Unit for macOS, see [DEVELOPMENT.md](DEVELOPMENT.md#building).
 
 ## Threads
 
