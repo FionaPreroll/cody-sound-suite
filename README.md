@@ -1,6 +1,6 @@
 # Cody Sound Suite
 
-The Cody Sound Suite is a set of three audio plugins, as VST3 and CLAP for Windows, macOS and Linux, written in Rust on [nice-plug](https://codeberg.org/RustAudio/nice-plug):
+The Cody Sound Suite is a set of three audio plugins, as VST3 and CLAP for Windows, macOS and Linux, and as Audio Units for macOS, written in Rust on [nice-plug](https://codeberg.org/RustAudio/nice-plug):
 
 | Plugin | What it is |
 |---|---|
@@ -14,27 +14,29 @@ All three are meant to sound the same at every sample rate from 44.1 to 192 kHz,
 
 ## Installing
 
-The plugins run in any DAW that loads VST3 or CLAP plugins.
+The plugins run in any DAW that loads VST3 or CLAP plugins, and on macOS also in those that load Audio Units (AU), such as Logic Pro and GarageBand. The Audio Units need macOS 10.15 or newer.
 
-Download the archives for your system from the pre-release [`snapshot`](https://github.com/FionaPreroll/cody-sound-suite/releases/tag/snapshot), which always has the latest build of `main`, or from a [release](https://github.com/FionaPreroll/cody-sound-suite/releases) once there is one. Take `cody-sound-suite-<system>.zip` for all three plugins at once, or the archive of a single plugin, `<plugin>` being `cody-reverb`, `cody-cut` or `cody-kick`: `cody-cut-windows-x86_64.zip`, for example, holds only `CodyCut.vst3` and `CodyCut.clap`.
+Download the archives for your system from the pre-release [`snapshot`](https://github.com/FionaPreroll/cody-sound-suite/releases/tag/snapshot), which always has the latest build of `main`, or from a [release](https://github.com/FionaPreroll/cody-sound-suite/releases) once there is one. Take `cody-sound-suite-<system>.zip` for all three plugins at once, or the archive of a single plugin, `<plugin>` being `cody-reverb`, `cody-cut` or `cody-kick`: `cody-cut-windows-x86_64.zip`, for example, holds only `CodyCut.vst3` and `CodyCut.clap`. The archives for macOS hold the Audio Units too, e.g. `CodyCut.component`.
 
-| System | Archive | Copy the `.vst3` bundles to | Copy the `.clap` bundles to |
-|---|---|---|---|
-| Windows 10 or newer (x86_64) | `cody-sound-suite-windows-x86_64.zip` or `<plugin>-windows-x86_64.zip` | `C:\Program Files\Common Files\VST3` | `C:\Program Files\Common Files\CLAP` |
-| macOS (Intel and Apple silicon) | `cody-sound-suite-macos-universal.zip` or `<plugin>-macos-universal.zip` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` |
-| Linux (x86_64) | `cody-sound-suite-linux-x86_64.zip` or `<plugin>-linux-x86_64.zip` | `~/.vst3` | `~/.clap` |
+| System | Archive | Copy the `.vst3` bundles to | Copy the `.clap` bundles to | Copy the `.component` bundles to |
+|---|---|---|---|---|
+| Windows 10 or newer (x86_64) | `cody-sound-suite-windows-x86_64.zip` or `<plugin>-windows-x86_64.zip` | `C:\Program Files\Common Files\VST3` | `C:\Program Files\Common Files\CLAP` | |
+| macOS (Intel and Apple silicon) | `cody-sound-suite-macos-universal.zip` or `<plugin>-macos-universal.zip` | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` | `~/Library/Audio/Plug-Ins/Components` |
+| Linux (x86_64) | `cody-sound-suite-linux-x86_64.zip` or `<plugin>-linux-x86_64.zip` | `~/.vst3` | `~/.clap` | |
+
+Copy only the formats your DAW needs. Each Audio Unit carries its own copy of the CLAP plugin, so it works without the `.clap` bundle.
 
 Then let your DAW rescan its plugins.
 
 On macOS, the bundles are signed ad hoc but not notarized, so macOS may refuse to load them. Allow each plugin you copied once with its line:
 
 ```sh
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyReverb.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyReverb.clap
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyCut.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyCut.clap
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyKick.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyKick.clap
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyReverb.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyReverb.clap ~/Library/Audio/Plug-Ins/Components/CodyReverb.component
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyCut.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyCut.clap ~/Library/Audio/Plug-Ins/Components/CodyCut.component
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/CodyKick.vst3 ~/Library/Audio/Plug-Ins/CLAP/CodyKick.clap ~/Library/Audio/Plug-Ins/Components/CodyKick.component
 ```
 
-Then let your DAW rescan its plugins again.
+Leave out the formats you didn't copy. Then let your DAW rescan its plugins again. If Logic Pro doesn't list a new Audio Unit, log out of macOS and back in, or run `killall -9 AudioComponentRegistrar`, and open Logic again.
 
 ## Presets and the randomizer
 
@@ -154,4 +156,4 @@ The suite is one Cargo workspace. Each plugin has a core with its logic, signal 
 
 ## License
 
-Cody Reverb, Cody Cut and Cody Kick are licensed under the [GNU General Public License v3.0 only](LICENSE). They are built on [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community's successor of nih-plug, under the ISC license, from the suite's [fork](https://github.com/FionaPreroll/nih-plug). Their VST3 support uses the bindings of the [vst3](https://github.com/coupler-rs/vst3-rs) crate, under the MIT or Apache-2.0 license, like Steinberg's VST3 SDK, which has been under the MIT license since version 3.8. Their windows have egui's fonts built in, Ubuntu Light under the Ubuntu Font Licence 1.0, Hack under the MIT License and the Bitstream Vera License, and a few icons of emoji-icon-font under the MIT License, which allow bundling them with any software.
+Cody Reverb, Cody Cut and Cody Kick are licensed under the [GNU General Public License v3.0 only](LICENSE). They are built on [nice-plug](https://codeberg.org/RustAudio/nice-plug), the community's successor of nih-plug, under the ISC license, from the suite's [fork](https://github.com/FionaPreroll/nih-plug). Their VST3 support uses the bindings of the [vst3](https://github.com/coupler-rs/vst3-rs) crate, under the MIT or Apache-2.0 license, like Steinberg's VST3 SDK, which has been under the MIT license since version 3.8. Their Audio Units are made by [clap-wrapper](https://github.com/free-audio/clap-wrapper), under the MIT license, with the [CLAP SDK](https://github.com/free-audio/clap) and [{fmt}](https://github.com/fmtlib/fmt), both under the MIT license, and Apple's [AudioUnitSDK](https://github.com/apple/AudioUnitSDK), under the Apache License 2.0. Their windows have egui's fonts built in, Ubuntu Light under the Ubuntu Font Licence 1.0, Hack under the MIT License and the Bitstream Vera License, and a few icons of emoji-icon-font under the MIT License, which allow bundling them with any software.

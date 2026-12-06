@@ -29,6 +29,14 @@ make bundle
 
 builds the plugins in release mode and writes `CodyReverb.vst3`, `CodyReverb.clap`, `CodyCut.vst3`, `CodyCut.clap`, `CodyKick.vst3` and `CodyKick.clap` to `target/bundled`, through nice-plug's bundler (`cargo xtask bundle -p cody-reverb -p cody-cut -p cody-kick --release`; `PLUGINS` in the `Makefile` lists them). In the hosts, they are called "Cody Reverb", "Cody Cut" and "Cody Kick". On macOS, `cargo xtask bundle-universal -p cody-reverb -p cody-cut -p cody-kick --release` writes one bundle each for Intel and Apple silicon, as CI does; it needs `rustup target add x86_64-apple-darwin aarch64-apple-darwin`. Copy the bundles where your DAW looks for plugins, see Installing in the README.
 
+On macOS,
+
+```sh
+make bundle-au
+```
+
+then wraps each CLAP bundle in `target/bundled` as an Audio Unit (AUv2), `CodyReverb.component`, `CodyCut.component` and `CodyKick.component`, and signs it ad hoc. [clap-wrapper](https://github.com/free-audio/clap-wrapper) builds them with CMake, as `au/CMakeLists.txt` describes: each carries its CLAP bundle in `Contents/PlugIns` and loads it from there, so an Audio Unit is the CLAP plugin as it is, behind a thin layer of C++ that speaks AU to the host. It needs CMake and Xcode's command line tools, and the CLAP bundles first. It builds for this Mac's architecture; `make bundle-au AU_ARCHITECTURES="arm64;x86_64"` builds universal Audio Units around the universal CLAP bundles of `bundle-universal`, as CI does. Copy them to `~/Library/Audio/Plug-Ins/Components`; `auval -a` lists the Audio Units the system knows, `auval -strict -v aumu Kick FPrl` checks Cody Kick (`aumf Cutr FPrl` Cody Cut, `aufx Rvrb FPrl` Cody Reverb). Hosts find an Audio Unit and save it in projects by these codes, so they never change, like `CLAP_ID` and `VST3_CLASS_ID`.
+
 ## Tests and coverage
 
 `make coverage` runs the tests with [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and fails if they cover less than 100 % of the lines or of the functions (`COVERAGE_MIN` in the `Makefile`).
@@ -80,7 +88,8 @@ make fuzz
 - **hound** decodes the WAV files of Cody Kick's punch from their bytes, in `cody-kick-core`, in pure Rust; the plugin reads the file, the core does no I/O. In `xtask`, it writes the rendered WAV files, and [anyhow](https://crates.io/crates/anyhow) carries the errors of the tasks, as in nice-plug's xtask; anyhow isn't part of the plugins.
 - **crossbeam-queue:** Cody Kick hands its samples to the audio thread and back through crossbeam's `ArrayQueue`, a bounded queue without locks whose push and pop don't allocate. nice-plug depends on it already, so it adds no crate.
 - **baseview 0.4.2** drops, on macOS, the requests to draw again at once that egui makes while a frame is drawn (RustAudio/baseview#372), so menus and animations waited for the next movement of the mouse. Its master fixes it (#373), but no release has the fix yet: until one does, `crates/cody-gui/src/app.rs` passes those requests on to egui-baseview's repaint notifier as well. Once egui-baseview takes a baseview with the fix, that workaround can go.
-- **Pure Rust:** the plugin links no C or C++ libraries. Tools only for development may, e.g. libFuzzer for the fuzz targets.
+- **clap-wrapper** makes the Audio Units on macOS, as nice-plug can't: it is C++ and Objective-C++, under the MIT license, and built with Apple's AudioUnitSDK (Apache License 2.0), the CLAP SDK and {fmt} (both MIT). `au/CMakeLists.txt` pins all of them to the commits of their releases, clap-wrapper 0.18.0, CLAP 1.2.10 and AudioUnitSDK 1.1.0, the versions clap-wrapper's `cmake/base_sdks.cmake` names. Dependabot doesn't update them, and cargo deny doesn't see them: bump them deliberately and let CI check the Audio Units with auval. The plugin inside stays the CLAP bundle in pure Rust.
+- **Pure Rust:** the plugin links no C or C++ libraries; only the Audio Units' wrapper is C++, see clap-wrapper above. Tools only for development may, e.g. libFuzzer for the fuzz targets.
 
 [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) checks the dependencies for known vulnerabilities, unmaintained crates, licenses that don't go with the GPL, and sources other than crates.io and the fork, as configured in `deny.toml`:
 
@@ -103,7 +112,7 @@ Dependabot doesn't move nice-plug, which is pinned to a git commit. To take in n
 | `zizmor.yml` | pull requests, `main`, weekly | the workflows, with zizmor: e.g. template injection, permissions, known vulnerable actions |
 | `fuzz.yml` | pull requests, weekly | each fuzz target, for 30 seconds on pull requests and 15 minutes once a week; the input of a failure is an artifact |
 | `screenshots.yml` | pull requests, `main` | the window opens, drawn on Xvfb, in English and German; the pictures are an artifact of the run, see [Screenshots](#screenshots) |
-| `release.yml` | pull requests, `main`, version tags | the tests and the VST3 and CLAP bundles on Windows, macOS (universal, signed ad hoc) and Linux, the CLAP bundles checked with clap-validator, the VST3 bundles with pluginval at strictness 10, packed in one archive per plugin and system, e.g. `cody-cut-windows-x86_64.zip`, and one with all plugins per system, e.g. `cody-sound-suite-windows-x86_64.zip`; publishes them, see [Snapshots and releases](#snapshots-and-releases) |
+| `release.yml` | pull requests, `main`, version tags | the tests and the VST3 and CLAP bundles on Windows, macOS (universal, signed ad hoc) and Linux, the CLAP bundles checked with clap-validator, the VST3 bundles with pluginval at strictness 10, on macOS also the Audio Units, checked with `auval -strict` for Apple silicon and, through Rosetta, Intel, packed in one archive per plugin and system, e.g. `cody-cut-windows-x86_64.zip`, and one with all plugins per system, e.g. `cody-sound-suite-windows-x86_64.zip`; publishes them, see [Snapshots and releases](#snapshots-and-releases) |
 
 clap-validator and pluginval are pinned in `release.yml` (pluginval's archives by their SHA-256), as Dependabot doesn't update them. clap-validator runs all its tests.
 Dependabot proposes updates of the crates and the GitHub Actions once a week, each kind in one pull request, and only for versions at least a week old.
@@ -117,7 +126,7 @@ Settings of the repository that the workflows rely on, made once by an admin:
 
 ## Snapshots and releases
 
-`release.yml` packs the bundles of each system twice: one archive per plugin, e.g. `cody-cut-windows-x86_64.zip` with `CodyCut.vst3` and `CodyCut.clap`, and one with all plugins, e.g. `cody-sound-suite-windows-x86_64.zip`, each with the README, the changelog and the license. It publishes all of them, twelve archives, together on GitHub's releases page:
+`release.yml` packs the bundles of each system twice: one archive per plugin, e.g. `cody-cut-windows-x86_64.zip` with `CodyCut.vst3` and `CodyCut.clap`, on macOS also with the Audio Unit `CodyCut.component`, and one with all plugins, e.g. `cody-sound-suite-windows-x86_64.zip`, each with the README, the changelog and the license. It publishes all of them, twelve archives, together on GitHub's releases page:
 
 - **The snapshot:** for each commit on `main`, they replace the files of the pre-release [`snapshot`](https://github.com/FionaPreroll/cody-sound-suite/releases/tag/snapshot), whose tag moves to that commit. A re-run of an older commit's run publishes nothing once `main` has moved on.
 - **Releases of the suite:** a version tag, e.g. `v0.1.0`, publishes them as the release "Cody Sound Suite 0.1.0", see [Changelog and versions](#changelog-and-versions). The plugins share one version and one changelog.
