@@ -51,7 +51,7 @@ nice-plug = { git = "https://github.com/FionaPreroll/nih-plug.git", rev = "a7640
 nice-plug-egui = { git = "https://github.com/FionaPreroll/nih-plug.git", rev = "a764064800c6ce820d040a0e4297a3a9faa59e92", features = ["keyboard_focus_workaround"] }
 # egui itself, which nice-plug-egui doesn't re-export: the version nice-plug-egui uses, as both must
 # be the same, with its fonts, which neither turns on by default.
-egui = { version = "0.37.0", default-features = false, features = ["default_fonts"] }
+egui = { version = "0.38.0", default-features = false, features = ["default_fonts"] }
 nice-plug-xtask = { git = "https://github.com/FionaPreroll/nih-plug.git", rev = "a764064800c6ce820d040a0e4297a3a9faa59e92" }
 sys-locale = "0.3.2"
 # The format of the presets and of the locks in the saved state, as in AudioRef.
